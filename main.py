@@ -34,10 +34,12 @@ import paths
 import kairo_log
 import settings as settings_mod
 import tools
+from media_watch import MediaWatch
 from voice import Listener, Speaker, chime, list_microphones
 
 log = logging.getLogger("kairo")
 STATUS_FILE = settings_mod.DATA_DIR / "status.json"
+MEDIA_HINT = "Sound playing - say 'Kairo' first"
 
 
 def clean_for_speech(text: str) -> str:
@@ -76,6 +78,9 @@ class Assistant:
         self.hud = None
         self._hud_state = None
         self._hud_detail = ""
+        # Only matters in modes that answer without the name (follow-ups in "conversation", or "always").
+        self.media = MediaWatch() if settings["ignore_media_audio"] and self.mode in ("conversation", "always") else None
+        self._media_shown = False
         self.last_error = ""
         self._last_status_write = 0.0
 
@@ -197,7 +202,13 @@ class Assistant:
                 self._show(idle)
                 self.talk_requested.wait(0.3)
                 continue
-            self._show("listening" if self.state.active else "standby")
+            media = self.media_playing()
+            active = self.state.awaiting_command or (self.state.in_follow_up and not media)
+            hint = None
+            if media != self._media_shown:  # tell the user why follow-ups need the name right now
+                self._media_shown = media
+                hint = MEDIA_HINT if media else "Say 'Kairo' to start"
+            self._show("listening" if active else "standby", hint)
             try:
                 heard = listener.listen(timeout=1)
             except Exception as exc:  # microphone unplugged / driver hiccup - reopen it
@@ -231,9 +242,16 @@ class Assistant:
         if self.s["listen_chime"]:
             chime()
 
+    def media_playing(self) -> bool:
+        return bool(self.media and self.media.playing())
+
     def process(self, heard: str, listener: Listener):
-        verdict = conv.classify(heard, self.wake_words, self.state.awaiting_command, self.state.in_follow_up, self.mode)
-        log.debug("heard %r -> %s", heard, verdict)
+        mode, in_follow_up = self.mode, self.state.in_follow_up
+        if self.media_playing():
+            # A video or music is playing, so the mic hears it too: only answer when called by name.
+            mode, in_follow_up = "wake_word", False
+        verdict = conv.classify(heard, self.wake_words, self.state.awaiting_command, in_follow_up, mode)
+        log.debug("heard %r -> %s%s", heard, verdict, "  (other sound playing)" if mode != self.mode else "")
         if verdict.kind == conv.IGNORE:
             return
         if self.s["log_transcripts"]:

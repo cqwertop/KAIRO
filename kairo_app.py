@@ -41,7 +41,7 @@ def selftest() -> int:
 
     results = []
     for mod in ("main", "brains", "voice", "tools", "conversation", "memory", "tasks", "hud", "settings",
-                "credentials", "platform_support", "health_check", "kairo_setup", "checks", "steps", "updater", "update_ui", "dashboard",
+                "credentials", "platform_support", "health_check", "kairo_setup", "checks", "steps", "updater", "update_ui", "dashboard", "media_watch",
                 "speech_recognition", "pyaudio", "edge_tts", "anthropic", "psutil", "PIL",
                 "keyring"):
         importlib.import_module(mod)

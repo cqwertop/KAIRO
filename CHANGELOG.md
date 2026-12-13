@@ -10,6 +10,10 @@
   It's only reachable from your own computer, and only with the key in the link KAIRO opens, so other websites
   and other devices on your network can't read it or send it commands.
   Settings: `"dashboard": {"enabled": true, "port": 8765}`.
+- **KAIRO no longer answers videos.** While another app is playing sound (a video, music, a game), KAIRO only
+  answers when you say "Kairo" first: no follow-ups without the name, and "always" mode waits for the name too.
+  The panel shows "Sound playing - say 'Kairo' first" meanwhile. Works on Windows and Linux (PulseAudio /
+  PipeWire); on macOS nothing changes. Turn it off with `"ignore_media_audio": false` (e.g. with headphones).
 - Every tool KAIRO uses is now written to `kairo.log` (`Tool: open_application(name='spotify')`).
 
 ## 0.10.0-beta.1 (2026-11-26) - beta

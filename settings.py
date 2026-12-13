@@ -31,6 +31,9 @@ DEFAULTS: dict = {
     "microphone_name": "",
     # In conversation mode: how long after KAIRO answers you can follow up without saying its name.
     "follow_up_seconds": 20,
+    # While another app plays sound (a video, music), only answer when called by name, so KAIRO doesn't
+    # answer the video. (Windows and Linux; with headphones on you can turn this off.)
+    "ignore_media_audio": True,
     # Let "stop" / "Kairo, ..." cut KAIRO off while it's talking.
     "barge_in": True,
     # Short beep when KAIRO starts listening for a command.

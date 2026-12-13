@@ -4,6 +4,7 @@ import unittest
 
 import conversation as conv
 import main
+from media_watch import MediaWatch
 import settings
 
 
@@ -55,12 +56,14 @@ class FakeBrain:
         return f"reply {len(self.asked)}"
 
 
-def make(speak_for=0, silent_for=(), **overrides):
+def make(speak_for=0, silent_for=(), media_playing=False, **overrides):
     s = settings._merge(settings.DEFAULTS, overrides)
     sp = FakeSpeaker(speak_for)
     brain = FakeBrain(silent_for)
     a = main.Assistant(s, brain, sp)
     a._write_status = lambda *args, **kw: None  # don't touch data/status.json
+    if a.media is not None:  # never look at this PC's real speakers in tests
+        a.media = MediaWatch(check=lambda: media_playing)
     return a, sp, brain
 
 
@@ -130,3 +133,55 @@ class VoiceLoopTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MediaPlayingTests(unittest.TestCase):
+    """A video is playing: the mic hears it too, so only answer when called by name."""
+
+    def test_video_during_follow_up_is_ignored(self):
+        a, sp, brain = make(media_playing=True, listen_chime=False)
+        feed(a, sp, ["Kairo what's the time", "Merry Christmas everybody"])
+        self.assertEqual(brain.asked, ["what's the time"])
+        self.assertEqual(sp.said, ["reply 1"])
+
+    def test_name_still_works(self):
+        a, sp, brain = make(media_playing=True, listen_chime=False)
+        feed(a, sp, ["Kairo pause the video", "hey Kairo", "turn it up"])
+        self.assertEqual(brain.asked, ["pause the video", "turn it up"])
+
+    def test_always_mode_also_needs_the_name(self):
+        a, sp, brain = make(media_playing=True, listen_mode="always", listen_chime=False)
+        feed(a, sp, ["and then the dragon flew away"])
+        self.assertEqual(brain.asked, [])
+
+    def test_can_be_turned_off(self):
+        a, sp, brain = make(ignore_media_audio=False, listen_chime=False)
+        self.assertIsNone(a.media)
+
+
+class MediaWatchTests(unittest.TestCase):
+    def test_hold_and_rate_limit(self):
+        now, calls, sound = [0.0], [], [True]
+        w = MediaWatch(check=lambda: calls.append(1) or sound[0], hold=4, interval=1, clock=lambda: now[0])
+        self.assertTrue(w.playing())
+        sound[0] = False
+        now[0] = 0.5
+        self.assertTrue(w.playing())
+        self.assertEqual(len(calls), 1)  # not asked again within a second
+        now[0] = 3.0
+        self.assertTrue(w.playing())  # a quiet moment in the video still counts as playing
+        now[0] = 4.5
+        self.assertFalse(w.playing())
+
+    def test_keeps_failing_gives_up(self):
+        now = [0.0]
+
+        def broken():
+            raise OSError("no audio service")
+
+        w = MediaWatch(check=broken, clock=lambda: now[0])
+        for i in range(5):
+            now[0] = i * 2
+            self.assertFalse(w.playing())
+        self.assertFalse(w.available)
+

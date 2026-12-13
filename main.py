@@ -75,6 +75,7 @@ class Assistant:
         self.running = True
         self.hud = None
         self._hud_state = None
+        self._hud_detail = ""
         self.last_error = ""
         self._last_status_write = 0.0
 
@@ -129,6 +130,8 @@ class Assistant:
 
     def _show(self, state: str, detail: str | None = None):
         self._hud_state = state
+        if detail is not None:
+            self._hud_detail = detail
         if self.hud:
             self.hud.set_state(state, detail)
         self._write_status(state)
@@ -360,6 +363,9 @@ def main():
     if paths.FROZEN and not args.text:
         args.log = True  # the installed app has no console window
     kairo_log.setup(to_file=args.log, verbose=args.verbose)
+    import dashboard
+
+    activity = dashboard.install_activity_log()
     if args.log:
         log.info("===== KAIRO starting =====")
 
@@ -407,6 +413,14 @@ def main():
     if hasattr(brain, "on_backend_change"):
         brain.on_backend_change = lambda name: assistant._show(assistant._hud_state or "standby", f"AI: {name}")
 
+    dash = None
+    if s["dashboard"]["enabled"]:
+        dash = dashboard.Dashboard(assistant, s, activity)
+        if dash.start():
+            tools.open_dashboard_hook = dash.open
+        else:
+            dash = None
+
     hud = None
     if not args.text:
         if s["hud"]:
@@ -414,6 +428,7 @@ def main():
 
             updates = {}  # filled in once the panel exists
             menu = {
+                **({"Open dashboard": dash.open} if dash else {}),
                 "Settings...": lambda: open_setup(restart_after=True, assistant=assistant),
                 "Check for updates...": lambda: updates["ui"].check_now(),
                 "Open my KAIRO data folder": lambda: open_folder(settings_mod.DATA_DIR),
@@ -464,6 +479,8 @@ def main():
         if hud:
             hud.close()
         brain.close()
+        if dash:
+            dash.close()
     log.info("KAIRO offline.")
 
 

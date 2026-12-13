@@ -20,11 +20,11 @@ sr_dir = Path(speech_recognition.__file__).parent
 flac = {"win32": ["flac-win32.exe"], "darwin": ["flac-mac"]}.get(sys.platform, ["flac-linux-x86", "flac-linux-x86_64"])
 datas = [(str(sr_dir / f), "speech_recognition") for f in flac if (sr_dir / f).exists()]
 datas += [(str(sr_dir / "version.txt"), "speech_recognition")] if (sr_dir / "version.txt").exists() else []
-datas += [(str(ASSETS / "kairo.png"), "assets")]
+datas += [(str(ASSETS / "kairo.png"), "assets"), (str(ROOT / "dashboard.html"), ".")]
 
 local_modules = ["main", "brains", "voice", "tools", "conversation", "memory", "tasks", "hud", "settings",
                  "credentials", "platform_support", "health_check", "kairo_log", "paths", "providers", "version",
-                 "kairo_setup", "checks", "steps", "updater", "update_ui"]
+                 "kairo_setup", "checks", "steps", "updater", "update_ui", "dashboard"]
 # The Claude plan option (pro_brain.py, Claude Agent SDK) is only for running from source, so it isn't packaged.
 hidden = local_modules + collect_submodules("keyring.backends") + ["edge_tts", "anthropic"]
 if WIN:

@@ -62,6 +62,8 @@ DEFAULTS: dict = {
         "verbosity": "concise",  # concise | detailed
     },
     "hud": True,  # small on-screen status indicator with mute / stop buttons
+    # Dashboard in your web browser (only reachable from this computer). Open it from the panel menu.
+    "dashboard": {"enabled": True, "port": 8765},
     "hotkeys": {
         "enabled": True,
         "mute": "ctrl+alt+m",  # turn the microphone off / on

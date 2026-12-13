@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- **Dashboard in your web browser** (`dashboard.py`, `dashboard.html`). Right-click KAIRO's panel and choose
+  **Open dashboard**, or say "Kairo, open the dashboard". It shows KAIRO's live status, everything it heard, said
+  and did (including each tool it used), and a box to type commands. You can add, tick off and delete tasks and
+  homework, reminders and memories, read your notes, and see CPU, memory, disk and battery.
+  It's only reachable from your own computer, and only with the key in the link KAIRO opens, so other websites
+  and other devices on your network can't read it or send it commands.
+  Settings: `"dashboard": {"enabled": true, "port": 8765}`.
+- Every tool KAIRO uses is now written to `kairo.log` (`Tool: open_application(name='spotify')`).
+
 ## 0.10.0-beta.1 (2026-11-26) - beta
 
 ### Added

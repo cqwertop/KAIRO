@@ -9,6 +9,7 @@ import ctypes
 import datetime as dt
 import difflib
 import json
+import logging
 import os
 import re
 import subprocess
@@ -33,8 +34,12 @@ NOTES_FILE = DATA_DIR / "notes.txt"
 REMINDERS_FILE = DATA_DIR / "reminders.json"
 IS_WINDOWS = sys.platform == "win32"
 
+log = logging.getLogger("kairo.tools")
+
 # main.py sets this so reminders can speak out loud when they fire.
 announce = print
+# main.py sets this to open the dashboard (dashboard.py) in the browser.
+open_dashboard_hook = None
 
 # Set up by init() - long-term memory and the task list.
 memory_store: memory_mod.MemoryStore | None = None
@@ -592,6 +597,27 @@ def delete_task(task_id: int) -> str:
     return f"Deleted: {item['title']}." if item else f"No task #{task_id}."
 
 
+@beta_tool
+def open_dashboard() -> str:
+    """Open KAIRO's dashboard in the web browser: live activity, tasks, reminders, memories, notes and system status."""
+    if open_dashboard_hook is None:
+        return "The dashboard is turned off in settings."
+    return open_dashboard_hook()
+
+
+def _logged(tool):
+    """Write each tool call to the log, so kairo.log and the dashboard show what KAIRO actually did."""
+    original = tool.call
+
+    def call(args):
+        shown = ", ".join(f"{k}={v!r}" for k, v in args.items()) if isinstance(args, dict) else repr(args)
+        log.info("Tool: %s(%s)", tool.name, shown[:300])
+        return original(args)
+
+    tool.call = call
+    return tool
+
+
 ALL_TOOLS = [
     get_current_time,
     get_weather,
@@ -619,4 +645,7 @@ ALL_TOOLS = [
     list_tasks,
     complete_task,
     delete_task,
+    open_dashboard,
 ]
+
+ALL_TOOLS = [_logged(t) for t in ALL_TOOLS]

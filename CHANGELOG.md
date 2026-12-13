@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0-beta.2 (2026-12-13) - beta
 
 ### Fixed
 - **KAIRO couldn't open apps or do anything with some OpenAI models** (e.g. `gpt-6.3-astra`). Those models only accept

@@ -146,44 +146,116 @@ _ALIASES = {
 }
 
 
+# Web apps people ask to "open" like programs. Used when no installed app has that name.
+WEB_APPS = {
+    "google": "https://www.google.com",
+    "google calendar": "https://calendar.google.com",
+    "gmail": "https://mail.google.com",
+    "google mail": "https://mail.google.com",
+    "google drive": "https://drive.google.com",
+    "google docs": "https://docs.google.com/document",
+    "google sheets": "https://docs.google.com/spreadsheets",
+    "google slides": "https://docs.google.com/presentation",
+    "google classroom": "https://classroom.google.com",
+    "google meet": "https://meet.google.com",
+    "google maps": "https://maps.google.com",
+    "google photos": "https://photos.google.com",
+    "google translate": "https://translate.google.com",
+    "google keep": "https://keep.google.com",
+    "youtube": "https://www.youtube.com",
+    "youtube music": "https://music.youtube.com",
+    "outlook": "https://outlook.live.com",
+    "office": "https://www.office.com",
+    "chatgpt": "https://chatgpt.com",
+    "claude": "https://claude.ai",
+    "github": "https://github.com",
+    "netflix": "https://www.netflix.com",
+    "amazon": "https://www.amazon.com",
+    "reddit": "https://www.reddit.com",
+    "wikipedia": "https://www.wikipedia.org",
+    "canva": "https://www.canva.com",
+}
+
+
+# What people say -> the start of the app's Start menu name.
+_NICKNAMES = {
+    "vs code": "visual studio code", "vscode": "visual studio code", "code": "visual studio code",
+    "minecraft bedrock": "minecraft for windows", "minecraft bedrock edition": "minecraft for windows",
+    "minecraft java edition": "minecraft: java edition", "minecraft java": "minecraft: java edition",
+    "roblox": "roblox player", "powerpoint": "powerpoint", "ms word": "word", "microsoft word": "word",
+    "edge": "microsoft edge", "teams": "microsoft teams", "obs": "obs studio",
+}
+
+
+def _clean_app_name(name: str) -> str:
+    key = re.sub(r"\s+", " ", name.lower().strip(" .!?\"'"))
+    key = re.sub(r"^(?:the|my)\s+", "", re.sub(r"\s+(?:app|application|website|site|game)$", "", key))
+    return _NICKNAMES.get(key, key)
+
+
+def find_start_app(key: str, names: list[str]) -> str | None:
+    """The Start menu entry for a spoken app name: exact, then starts-with, then contains, then fuzzy.
+    "minecraft" picks the shortest match, "Minecraft Launcher", rather than an edition."""
+    lowered = {n.lower(): n for n in names}
+    if key in lowered:
+        return lowered[key]
+    by_length = sorted(lowered.items(), key=lambda kv: len(kv[0]))
+    for cand_lower, cand in by_length:
+        if cand_lower.startswith(key):
+            return cand
+    for cand_lower, cand in by_length:
+        if len(key) >= 3 and key in cand_lower:
+            return cand
+    close = difflib.get_close_matches(key, list(lowered), n=1, cutoff=0.75)
+    return lowered[close[0]] if close else None
+
+
+def _web_app(key: str) -> str | None:
+    if key in WEB_APPS:
+        return WEB_APPS[key]
+    close = difflib.get_close_matches(key, list(WEB_APPS), n=1, cutoff=0.85)
+    return WEB_APPS[close[0]] if close else None
+
+
 @beta_tool
 def open_application(name: str) -> str:
-    """Open/launch an application installed on this computer (e.g. Chrome, Spotify, Word, VS Code, Discord, Steam).
+    """Open/launch an application installed on this computer (e.g. Chrome, Spotify, Word, VS Code, Discord, Steam,
+    Minecraft), or a web app by name (e.g. Google Calendar, Gmail, Google Docs, YouTube), which opens in the browser.
 
     Args:
         name: The app's name as a person would say it.
     """
+    key = _clean_app_name(name)
     if not IS_WINDOWS:
-        return platform_support.open_application(name)
-    key = name.lower().strip()
+        try:
+            return platform_support.open_application(name)
+        except Exception:
+            url = _web_app(key)
+            if url:
+                webbrowser.open(url)
+                return f"Opened {name} in the browser."
+            raise
     if key in _ALIASES:
         os.startfile(_ALIASES[key])
         return f"Opened {name}."
 
     apps = _start_apps()
-    lowered = {n.lower(): n for n in apps}
-    match = None
-    # exact, then "starts with", then "contains", then fuzzy
-    if key in lowered:
-        match = lowered[key]
-    else:
-        for cand_lower, cand in sorted(lowered.items(), key=lambda kv: len(kv[0])):
-            if cand_lower.startswith(key) or key in cand_lower:
-                match = cand
-                break
-        if match is None:
-            close = difflib.get_close_matches(key, list(lowered), n=1, cutoff=0.6)
-            match = lowered[close[0]] if close else None
-
+    exact = {n.lower(): n for n in apps}.get(key)
+    url = None if exact else WEB_APPS.get(key)
+    match = exact or (None if url else find_start_app(key, list(apps)))
     if match:
         subprocess.Popen(["explorer.exe", f"shell:AppsFolder\\{apps[match]}"])
         return f"Opened {match}."
-
+    url = url or _web_app(key)
+    if url:
+        webbrowser.open(url)
+        return f"Opened {name} in the browser."
     try:
         os.startfile(name)
         return f"Opened {name}."
     except OSError:
-        return f"I couldn't find an app called {name} on this PC."
+        return (f"I couldn't find an app called {name} on this PC. If it's a website, I can open it with "
+                f"open_website instead.")
 
 
 @beta_tool

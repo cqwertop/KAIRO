@@ -16,6 +16,9 @@ class FakeAPI(BaseHTTPRequestHandler):
 
     requests: list[dict] = []
     reject_tools = False
+    responses_only = False  # like gpt-6.3-astra: tools only through /v1/responses
+    bad_schema = False
+    paths: list[str] = []
 
     def log_message(self, *args):
         pass
@@ -45,6 +48,17 @@ class FakeAPI(BaseHTTPRequestHandler):
         if not self._authorised():
             return
         FakeAPI.requests.append(body)
+        FakeAPI.paths.append(self.path)
+        if self.path.endswith("/responses"):
+            return self._responses(body)
+        if FakeAPI.responses_only and "tools" in body:
+            self._send(400, {"error": {"message": "Function tools with reasoning_effort are not supported for this "
+                                                  "model in /v1/chat/completions. To use function tools, use "
+                                                  "/v1/responses or set reasoning_effort to 'none'."}})
+            return
+        if FakeAPI.bad_schema and "tools" in body:
+            self._send(400, {"error": {"message": "Invalid schema for function 'set_volume': bad 'type'."}})
+            return
         if FakeAPI.reject_tools and "tools" in body:
             self._send(400, {"error": {"message": "This model does not support tools"}})
             return
@@ -57,6 +71,20 @@ class FakeAPI(BaseHTTPRequestHandler):
         else:
             msg = {"role": "assistant", "content": "<think>hmm</think>Hello, sir."}
         self._send(200, {"choices": [{"message": msg}]})
+
+    def _responses(self, body):
+        """/v1/responses: asks for get_current_time, then answers with the tool's result."""
+        items = body.get("input") or []
+        outputs = [i for i in items if i.get("type") == "function_call_output"]
+        if outputs:
+            assert body.get("previous_response_id") == "resp_1", body
+            out = [{"type": "message", "content": [{"type": "output_text", "text": f"The tool said: {outputs[0]['output']}"}]}]
+        elif "time" in items[-1]["content"] and body.get("tools"):
+            assert all(t["type"] == "function" and "name" in t for t in body["tools"]), body["tools"][0]
+            out = [{"type": "function_call", "call_id": "call_9", "name": "get_current_time", "arguments": "{}"}]
+        else:
+            out = [{"type": "message", "content": [{"type": "output_text", "text": "Hello, sir."}]}]
+        self._send(200, {"id": "resp_1", "output": out})
 
 
 class ProvidersTest(unittest.TestCase):
@@ -73,7 +101,8 @@ class ProvidersTest(unittest.TestCase):
 
     def setUp(self):
         FakeAPI.requests.clear()
-        FakeAPI.reject_tools = False
+        FakeAPI.paths.clear()
+        FakeAPI.reject_tools = FakeAPI.responses_only = FakeAPI.bad_schema = False
 
     def test_every_provider_is_complete(self):
         for pid, info in providers.PROVIDERS.items():
@@ -107,8 +136,32 @@ class ProvidersTest(unittest.TestCase):
     def test_model_without_tools_still_talks(self):
         FakeAPI.reject_tools = True
         brain = brains.OpenAICompatBrain(self.url, "good", "tiny", "You are KAIRO.", label="Fake")
-        self.assertEqual(brain.ask("hi"), "Hello, sir.")
+        first = brain.ask("hi")
+        self.assertTrue(first.startswith(brains.NO_TOOLS_NOTE), first)  # says why it can't control the PC, once
+        self.assertTrue(first.endswith("Hello, sir."))
         self.assertNotIn("tools", FakeAPI.requests[-1])
+        self.assertEqual(brain.ask("hi"), "Hello, sir.")
+
+    def test_switches_to_responses_api_when_told(self):
+        """gpt-6.3-astra: tools are refused on /chat/completions but work on /v1/responses."""
+        FakeAPI.responses_only = True
+        brain = brains.OpenAICompatBrain(self.url, "good", "astra", "You are KAIRO.", label="Fake")
+        with self.assertLogs("kairo.tools", level="INFO") as logs:
+            reply = brain.ask("what time is it")
+        self.assertTrue(reply.startswith("The tool said:"), reply)
+        self.assertIn("get_current_time", logs.output[0])
+        self.assertEqual([p.rsplit("/", 1)[-1] for p in FakeAPI.paths], ["completions", "responses", "responses"])
+        self.assertEqual(FakeAPI.requests[1]["instructions"], "You are KAIRO.")
+        self.assertEqual(brain.ask("hi"), "Hello, sir.")  # stays on the Responses API
+        self.assertTrue(FakeAPI.paths[-1].endswith("/responses"))
+        self.assertIn("tools", FakeAPI.requests[-1])
+
+    def test_other_tool_errors_dont_switch_tools_off(self):
+        FakeAPI.bad_schema = True
+        brain = brains.OpenAICompatBrain(self.url, "good", "gpt-5-mini", "You are KAIRO.", label="Fake")
+        with self.assertRaises(RuntimeError):
+            brain.ask("hi")
+        self.assertTrue(brain._use_tools)
 
     def test_bad_key_while_talking_is_explained(self):
         brain = brains.OpenAICompatBrain(self.url, "wrong", "gpt-5-mini", "You are KAIRO.", label="Fake")

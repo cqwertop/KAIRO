@@ -251,10 +251,33 @@ def _strip_think(text: str) -> str:
 
 # --------------------------------------------------------------------------- OpenAI-compatible APIs
 
+NO_TOOLS_NOTE = ("Heads up: the AI model I'm set to use can't use tools, so I can't open apps or control this "
+                 "computer. Choose a different model in Settings to fix that.")
+
+
+def _tools_unsupported(body: str) -> bool:
+    """True only when an error says the model can't use tools at all (not e.g. a problem with one tool)."""
+    text = body.lower()
+    return "tool" in text and any(p in text for p in (
+        "not support", "unsupported", "does not support", "no endpoints found", "not available", "not enabled"))
+
+
+def _short(body: str) -> str:
+    try:
+        return json.loads(body)["error"]["message"][:300]
+    except (ValueError, KeyError, TypeError):
+        return body.strip()[:300]
+
+
+class _UseResponsesAPI(Exception):
+    """OpenAI said this model only supports tools through its newer /v1/responses API."""
+
+
 class OpenAICompatBrain:
     """OpenAI, Google Gemini, OpenRouter, Groq, Mistral, DeepSeek, xAI... any OpenAI-compatible chat API.
 
-    Uses the standard /chat/completions request with function tools, so the same KAIRO tools work.
+    Uses the standard /chat/completions request with function tools, so the same KAIRO tools work. Some newer
+    OpenAI models only accept tools through /v1/responses; when OpenAI says so, KAIRO switches to that API.
     """
 
     def __init__(self, base_url: str, api_key: str, model: str, system_prompt: str, label: str = "Online AI",
@@ -270,6 +293,31 @@ class OpenAICompatBrain:
             for t in tools.ALL_TOOLS
         ]
         self._use_tools = True
+        self._responses = False  # True once OpenAI says this model needs /v1/responses for tools
+        self._warn_no_tools = False
+
+    # ------------------------------------------------------------------ HTTP
+    def _request(self, path: str, payload: dict) -> dict:
+        req = urllib.request.Request(
+            self.base_url + path, data=json.dumps(payload).encode(),
+            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            return json.loads(resp.read())
+
+    def _tools_failed(self, code: int, body: str) -> bool:
+        """Handle a refused request that had tools. True = tools are now off, so try again without them."""
+        if not self._use_tools or code != 400:
+            return False
+        if "/responses" in body and not self._responses:
+            log.info("%s needs the Responses API for tools (%s) - switching to it.", self.model, _short(body))
+            raise _UseResponsesAPI()
+        if _tools_unsupported(body):
+            log.warning("%s can't use tools (%s); continuing without computer control.", self.model, _short(body))
+            self._use_tools = False
+            self._warn_no_tools = True
+            return True
+        return False
 
     def _chat(self, messages: list[dict]) -> dict:
         import providers
@@ -277,25 +325,42 @@ class OpenAICompatBrain:
         payload = {"model": self.model, "messages": messages}
         if self._use_tools:
             payload["tools"] = self._tool_specs
-        req = urllib.request.Request(
-            self.base_url + "/chat/completions", data=json.dumps(payload).encode(),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
-        )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
-                return json.loads(resp.read())["choices"][0]["message"]
+            return self._request("/chat/completions", payload)["choices"][0]["message"]
         except urllib.error.HTTPError as exc:
             body = exc.read().decode(errors="ignore")
-            if self._use_tools and exc.code == 400 and "tool" in body.lower():
-                log.warning("%s does not support tools; continuing without computer control.", self.model)
-                self._use_tools = False
+            if self._tools_failed(exc.code, body):
                 return self._chat(messages)
             raise RuntimeError(providers.explain_http_error(exc.code, body, self._label)) from exc
 
+    def _run_tool(self, name: str, arguments) -> str:
+        try:
+            args = json.loads(arguments or "{}") if isinstance(arguments, str) else (arguments or {})
+        except ValueError:
+            args = {}
+        tool = self._tools.get(name)
+        try:
+            return str(tool.call(args)) if tool else f"Unknown tool {name}."
+        except Exception as exc:
+            return f"Error: {exc}"
+
+    # ------------------------------------------------------------------ conversation
     def ask(self, text: str) -> str:
         self.history.append({"role": "user", "content": f"[{dt.datetime.now():%a %d %b %Y %I:%M %p}] {text}"})
+        try:
+            reply = self._ask_responses() if self._responses else self._ask_chat()
+        except _UseResponsesAPI:
+            self._responses = True
+            reply = self._ask_responses()
+        self._trim()
+        reply = _strip_think(reply)
+        if self._warn_no_tools:
+            self._warn_no_tools = False
+            reply = f"{NO_TOOLS_NOTE} {reply}".strip()
+        return reply
+
+    def _ask_chat(self) -> str:
         system = {"role": "system", "content": self.system_prompt}
-        reply = ""
         for _ in range(10):
             msg = self._chat([system, *self.history])
             calls = msg.get("tool_calls") or []
@@ -304,25 +369,45 @@ class OpenAICompatBrain:
                 entry["tool_calls"] = calls
             self.history.append(entry)
             if not calls:
-                reply = msg.get("content") or ""
-                break
+                return msg.get("content") or ""
             for call in calls:
                 fn = call.get("function", {})
-                name = fn.get("name", "")
-                try:
-                    args = json.loads(fn.get("arguments") or "{}")
-                except ValueError:
-                    args = {}
-                tool = self._tools.get(name)
-                try:
-                    result = str(tool.call(args)) if tool else f"Unknown tool {name}."
-                except Exception as exc:
-                    result = f"Error: {exc}"
-                self.history.append({"role": "tool", "tool_call_id": call.get("id", name), "content": result})
-        else:
-            reply = "That took more steps than I can manage."
-        self._trim()
-        return _strip_think(reply)
+                result = self._run_tool(fn.get("name", ""), fn.get("arguments"))
+                self.history.append({"role": "tool", "tool_call_id": call.get("id", fn.get("name", "")), "content": result})
+        return "That took more steps than I can manage."
+
+    def _ask_responses(self) -> str:
+        """OpenAI's /v1/responses API. Tool results go back with previous_response_id, so the model's own
+        reasoning stays on OpenAI's side between steps."""
+        import providers
+
+        convo = [{"role": m["role"], "content": m["content"]} for m in self.history
+                 if m["role"] in ("user", "assistant") and m.get("content") and not m.get("tool_calls")]
+        payload = {"model": self.model, "instructions": self.system_prompt, "input": convo}
+        for _ in range(10):
+            if self._use_tools:
+                payload["tools"] = [{"type": "function", **spec["function"]} for spec in self._tool_specs]
+            else:
+                payload.pop("tools", None)
+            try:
+                data = self._request("/responses", payload)
+            except urllib.error.HTTPError as exc:
+                body = exc.read().decode(errors="ignore")
+                if self._tools_failed(exc.code, body):
+                    continue
+                raise RuntimeError(providers.explain_http_error(exc.code, body, self._label)) from exc
+            output = data.get("output") or []
+            calls = [o for o in output if o.get("type") == "function_call"]
+            if not calls:
+                reply = "".join(part.get("text", "") for o in output if o.get("type") == "message"
+                                for part in o.get("content") or [] if part.get("type") == "output_text")
+                self.history.append({"role": "assistant", "content": reply})
+                return reply
+            results = [{"type": "function_call_output", "call_id": c.get("call_id", ""),
+                        "output": self._run_tool(c.get("name", ""), c.get("arguments"))} for c in calls]
+            payload = {"model": self.model, "instructions": self.system_prompt,
+                       "previous_response_id": data.get("id"), "input": results}
+        return "That took more steps than I can manage."
 
     def _trim(self):
         if len(self.history) > self.max_history:

@@ -2,7 +2,19 @@
 
 ## Unreleased
 
+### Fixed
+- **KAIRO couldn't open apps or do anything with some OpenAI models** (e.g. `gpt-6.3-astra`). Those models only accept
+  tools through OpenAI's newer `/v1/responses` API, and KAIRO took the refusal to mean "this model can't use tools",
+  so it switched to chat only and answered "I can't do that" to everything. It now switches to the Responses API
+  when OpenAI says so. It also only turns tools off when an error really means the model has none, logs the real
+  reason, and tells you once ("the AI model I'm set to use can't use tools... choose a different model in Settings")
+  instead of making excuses.
+
 ### Added
+- **Opening web apps by name.** "Open Google Calendar", "open Gmail", "open Google Docs" etc. open the site in your
+  browser when there's no installed app with that name. "Open Google" opens google.com rather than Chrome.
+- **Better app-name matching:** "VS Code", "Minecraft Bedrock" / "Minecraft Java", "Roblox", "the Spotify app"...
+  "Minecraft" opens the Minecraft Launcher.
 - **Dashboard in your web browser** (`dashboard.py`, `dashboard.html`). Right-click KAIRO's panel and choose
   **Open dashboard**, or say "Kairo, open the dashboard". It shows KAIRO's live status, everything it heard, said
   and did (including each tool it used), and a box to type commands. You can add, tick off and delete tasks and

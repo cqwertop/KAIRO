@@ -41,7 +41,7 @@ def selftest() -> int:
 
     results = []
     for mod in ("main", "brains", "voice", "tools", "conversation", "memory", "tasks", "hud", "settings",
-                "credentials", "platform_support", "health_check", "kairo_setup", "checks", "steps", "updater", "update_ui", "dashboard", "media_watch",
+                "credentials", "platform_support", "health_check", "kairo_setup", "checks", "steps", "updater", "update_ui", "dashboard", "media_watch", "browser", "skills",
                 "speech_recognition", "pyaudio", "edge_tts", "anthropic", "psutil", "PIL",
                 "keyring"):
         importlib.import_module(mod)
@@ -55,10 +55,15 @@ def selftest() -> int:
 
     s = settings.load(Path(tempfile.mkdtemp()) / "settings.json")
     assert s["listen_mode"] == "conversation"
-    assert len(tools.ALL_TOOLS) >= 27
+    assert len(tools.ALL_TOOLS) >= 43
     import dashboard
 
     assert dashboard.PAGE.exists(), "dashboard.html is missing"
+    from playwright._impl._driver import compute_driver_executable
+
+    driver = compute_driver_executable()
+    driver = driver[0] if isinstance(driver, tuple) else driver
+    assert Path(driver).exists(), f"Playwright driver is missing: {driver}"
     import pyaudio
 
     pa = pyaudio.PyAudio()

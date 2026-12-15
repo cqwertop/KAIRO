@@ -67,6 +67,11 @@ DEFAULTS: dict = {
     "hud": True,  # small on-screen status indicator with mute / stop buttons
     # Dashboard in your web browser (only reachable from this computer). Open it from the panel menu.
     "dashboard": {"enabled": True, "port": 8765},
+    # KAIRO's own browser window for doing things on websites. channel: "auto" (Edge, then Chrome), "edge",
+    # "chrome". It has its own profile: sign in to sites there once and KAIRO stays signed in.
+    "browser": {"channel": "auto", "search_url": "https://www.google.com/search?q="},
+    # Where email drafts open: "gmail", "outlook" or "default" (the PC's mail app). KAIRO never sends them itself.
+    "email_service": "gmail",
     "hotkeys": {
         "enabled": True,
         "mute": "ctrl+alt+m",  # turn the microphone off / on

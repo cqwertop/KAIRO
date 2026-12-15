@@ -10,3 +10,4 @@ pillow==13.0.0               # screenshots
 keyring==25.7.0              # API keys in the OS password store (Credential Manager / Keychain / Secret Service)
 comtypes==1.5.0 ; sys_platform == "win32"    # Windows voice (SAPI) fallback
 pycaw==20260927 ; sys_platform == "win32"    # Windows volume control
+playwright==1.66.0           # KAIRO's own browser window it can click and type in (uses the installed Edge/Chrome)

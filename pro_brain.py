@@ -54,7 +54,7 @@ class ProBrain:
             allowed_tools=allowed,
             permission_mode="dontAsk",  # anything not in allowed_tools is refused, never prompted
             setting_sources=[],  # don't load your personal Claude Code settings/CLAUDE.md
-            max_turns=12,
+            max_turns=20,
         )
         # The SDK is async; run it on its own background event loop so main.py can stay simple.
         self._loop = asyncio.new_event_loop()

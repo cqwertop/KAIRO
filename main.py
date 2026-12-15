@@ -499,6 +499,7 @@ def main():
         brain.close()
         if dash:
             dash.close()
+        tools.browser.close()
     log.info("KAIRO offline.")
 
 

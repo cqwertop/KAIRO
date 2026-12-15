@@ -57,6 +57,8 @@ def init(settings: dict):
     embedder = memory_mod.Embedder(settings["ollama_url"], settings["embedding_model"])
     memory_store = memory_mod.MemoryStore(DATA_DIR / "memory.json", embedder)
     task_store = tasks_mod.TaskStore(DATA_DIR / "tasks.json")
+    browser.init(settings)
+    skills.init(settings)
 
 
 def _get_json(url: str, timeout: float = 10):
@@ -720,4 +722,8 @@ ALL_TOOLS = [
     open_dashboard,
 ]
 
+import browser  # noqa: E402 - KAIRO's own browser window (Playwright)
+import skills  # noqa: E402 - email, typing, windows, clipboard, files
+
+ALL_TOOLS += browser.TOOLS + skills.TOOLS
 ALL_TOOLS = [_logged(t) for t in ALL_TOOLS]

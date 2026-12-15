@@ -122,6 +122,8 @@ def _send(events: list):
 def _key(vk: int = 0, scan: int = 0, flags: int = 0):
     if vk in EXTENDED_KEYS:
         flags |= EXTENDED
+    if vk and not scan:  # apps like Discord (Electron) ignore key presses that have no scan code
+        scan = ctypes.windll.user32.MapVirtualKeyW(vk, 0)
     return _INPUT(type=1, u=_UNION(ki=_KEYBDINPUT(wVk=vk, wScan=scan, dwFlags=flags, time=0, dwExtraInfo=0)))
 
 
@@ -166,7 +168,9 @@ def press_keys(keys: str) -> str:
     except ValueError as bad:
         return f"Unknown key '{bad}'. Use names like ctrl, shift, alt, win, enter, tab, esc, f5, up, pagedown, a-z, 0-9."
     time.sleep(0.2)
-    _send([_key(c) for c in codes] + [_key(c, flags=KEYUP) for c in reversed(codes)])
+    _send([_key(c) for c in codes])
+    time.sleep(0.05)
+    _send([_key(c, flags=KEYUP) for c in reversed(codes)])
     return f"Pressed {keys}."
 
 
@@ -257,10 +261,19 @@ def bring_to_front(hwnd: int):
     user32 = ctypes.windll.user32
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, 9)
-    # Windows only lets the active app change the foreground window; a tap of Alt makes the request count.
-    user32.keybd_event(0x12, 0, 0, 0)
-    user32.keybd_event(0x12, 0, KEYUP, 0)
-    user32.SetForegroundWindow(hwnd)
+    # Windows only lets the app the user is using change the foreground window. A tap of an unused key (F24) counts
+    # as input (tapping Alt would open menus), and sharing input with the current foreground window lets us switch.
+    _send([_key(0x87), _key(0x87, flags=KEYUP)])
+    kernel32 = ctypes.windll.kernel32
+    fg_thread = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+    me = kernel32.GetCurrentThreadId()
+    attached = fg_thread and fg_thread != me and user32.AttachThreadInput(me, fg_thread, True)
+    try:
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+    finally:
+        if attached:
+            user32.AttachThreadInput(me, fg_thread, False)
 
 
 def type_line(text: str):
@@ -280,7 +293,9 @@ def type_line(text: str):
 
 def press(combo: str):
     codes = parse_keys(combo)
-    _send([_key(c) for c in codes] + [_key(c, flags=KEYUP) for c in reversed(codes)])
+    _send([_key(c) for c in codes])
+    time.sleep(0.05)
+    _send([_key(c, flags=KEYUP) for c in reversed(codes)])
 
 
 # --------------------------------------------------------------------------- clipboard

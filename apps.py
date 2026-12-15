@@ -42,7 +42,7 @@ def _focus(program: str, wait: float = 8.0) -> bool:
         wins = [w for w in skills._windows() if w[2].lower() == program.lower()]
         if wins:
             skills.bring_to_front(wins[0][0])
-            time.sleep(0.4)
+            time.sleep(1.0)  # let the app take keyboard focus before keys arrive
             return True
         time.sleep(0.5)
     return False

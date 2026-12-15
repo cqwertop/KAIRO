@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0-beta.5 (2026-12-15) - beta
+
+### Added
+- **SOLIDWORKS helper.** KAIRO controls SOLIDWORKS through its automation API (tested with SOLIDWORKS 2026):
+  - "Make a 40 by 20 by 5 mm block" / "a 12 mm cylinder 40 long" - modelled with real, editable dimensions.
+  - "Make it 8 mm thick" - reads the dimensions and changes the right one, then rebuilds.
+  - "What features does this have?", "how heavy is it?" (mass, volume, surface area, material).
+  - Suppress or unsuppress features; front, top, isometric and other views; zoom to fit; rebuild.
+  - New part, assembly or drawing; open a part; save (naming a new one); close (asks before losing changes).
+  - Export to STL, STEP, IGES, PDF, DXF, DWG, 3MF, Parasolid or PNG.
+  - "Send it to the 3D printer" - exports an STL and opens it in Bambu Studio to slice and print.
+  - For anything else (fillets, sketches, mates...) KAIRO walks you through it.
+
 ## 0.10.0-beta.4 (2026-12-15) - beta
 
 ### Added

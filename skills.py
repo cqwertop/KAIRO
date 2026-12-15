@@ -249,13 +249,38 @@ def window_control(window: str, action: str = "focus") -> str:
     if show:
         user32.ShowWindow(hwnd, show)
         return f"{action.capitalize()}d '{title}'."
+    bring_to_front(hwnd)
+    return f"'{title}' is in front."
+
+
+def bring_to_front(hwnd: int):
+    user32 = ctypes.windll.user32
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, 9)
     # Windows only lets the active app change the foreground window; a tap of Alt makes the request count.
     user32.keybd_event(0x12, 0, 0, 0)
     user32.keybd_event(0x12, 0, KEYUP, 0)
     user32.SetForegroundWindow(hwnd)
-    return f"'{title}' is in front."
+
+
+def type_line(text: str):
+    """Type text without pressing Enter: line breaks become Shift+Enter (a new line in chat apps, not 'send')."""
+    for line_no, line in enumerate(text.replace("\r\n", "\n").split("\n")):
+        if line_no:
+            _send([_key(0x10), _key(0x0D), _key(0x0D, flags=KEYUP), _key(0x10, flags=KEYUP)])
+        units = line.encode("utf-16-le")
+        events = []
+        for i in range(0, len(units), 2):
+            unit = int.from_bytes(units[i:i + 2], "little")
+            events += [_key(scan=unit, flags=UNICODE), _key(scan=unit, flags=UNICODE | KEYUP)]
+        for i in range(0, len(events), 200):
+            _send(events[i:i + 200])
+            time.sleep(0.01)
+
+
+def press(combo: str):
+    codes = parse_keys(combo)
+    _send([_key(c) for c in codes] + [_key(c, flags=KEYUP) for c in reversed(codes)])
 
 
 # --------------------------------------------------------------------------- clipboard

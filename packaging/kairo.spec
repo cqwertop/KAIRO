@@ -26,7 +26,7 @@ datas += collect_data_files("playwright")
 
 local_modules = ["main", "brains", "voice", "tools", "conversation", "memory", "tasks", "hud", "settings",
                  "credentials", "platform_support", "health_check", "kairo_log", "paths", "providers", "version",
-                 "kairo_setup", "checks", "steps", "updater", "update_ui", "dashboard", "media_watch", "browser", "skills"]
+                 "kairo_setup", "checks", "steps", "updater", "update_ui", "dashboard", "media_watch", "browser", "skills", "apps"]
 # The Claude plan option (pro_brain.py, Claude Agent SDK) is only for running from source, so it isn't packaged.
 hidden = local_modules + collect_submodules("keyring.backends") + ["edge_tts", "anthropic"] + collect_submodules("playwright")
 if WIN:

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.10.0-beta.3 (2026-12-15) - beta
+
+### Added
+- **Browser control.** KAIRO has its own browser window (your installed Edge or Chrome, with its own profile) that it
+  drives itself: search, read pages, click, type into forms, go back. Sign in to a site there once and it stays
+  signed in. Anything that buys, pays, sends, posts or deletes needs your OK first, and it never types passwords or
+  card details.
+- **Emails.** "Email my teacher that I'll be late" writes the whole email and opens it as a Gmail draft (or Outlook,
+  or your mail app - setting `email_service`). KAIRO never sends it; you check it and press Send.
+- **Typing and keys in any app**, e.g. "type hello everyone in my Word document", "press control S".
+- **Windows:** list them, bring one to the front, minimize, maximize or close it.
+- **Clipboard:** "fix the grammar in what I copied", "copy that".
+- **Files:** find files by name in your Desktop, Documents, Downloads, Pictures, Videos and Music (and OneDrive) and
+  open them; programs and scripts need your OK.
+- **Documents:** long answers (essays, plans, code) are saved in Documents\KAIRO and opened, instead of read aloud.
+
+### Changed
+- KAIRO can take more steps per request (up to 16), for multi-step jobs in the browser.
+- The installer is bigger (about 100 MB more) because it includes the browser-control engine.
+
 ## 0.10.0-beta.2 (2026-12-13) - beta
 
 ### Fixed

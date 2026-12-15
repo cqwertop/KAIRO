@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.0-beta.4 (2026-12-15) - beta
+
+### Added
+- **Steam:** "launch <game>" starts any installed Steam game (all library folders), lists installed games, opens
+  the store, library or friends.
+- **Discord:** jump to a friend, channel or server ("go to general"), write a message (left unsent until you say
+  yes), mute and deafen yourself.
+- **Spotify:** "play lofi on Spotify" searches and starts the top result.
+- **WhatsApp:** open a chat with a number and write a message (unsent until you say yes).
+- **Windows Settings:** opens the right page - wifi, bluetooth, display, sound, do not disturb, wallpaper, dark mode,
+  Windows Update and about 50 more.
+- **VS Code:** open a project folder or file.
+- For every other app (SOLIDWORKS, DaVinci Resolve, Office, OBS, Unity, GIMP, Audacity, CapCut, Bambu Studio...)
+  KAIRO brings it to the front and uses its keyboard shortcuts, or explains how to do something.
+
+### Fixed
+- Key presses now reach apps like Discord, and bringing a window to the front no longer opens its menu.
+
 ## 0.10.0-beta.3 (2026-12-15) - beta
 
 ### Added

@@ -69,10 +69,18 @@ class LinkTests(unittest.TestCase):
             apps.open_settings.call({"page": "wi-fi"})
             launch.assert_called_with("ms-settings:network-wifi")
 
-    def test_spotify_search(self):
+    def test_spotify_search_only(self):
         with mock.patch.object(apps, "_launch") as launch:
-            apps.spotify_search.call({"query": "lofi beats"})
+            out = apps.spotify.call({"query": "lofi beats", "play": False})
             launch.assert_called_with("spotify:search:lofi%20beats")
+            self.assertIn("showing results", out)
+
+    def test_spotify_picks_result_not_player_bar(self):
+        buttons = [("Play", ["Player controls", "Now playing bar", "Spotify"]),
+                   ("Play", ["lofi beats", "Top result", "Spotify"]),
+                   ("Play Lo-Fi Chill Mix", ["Lo-Fi Chill Mix", "Spotify"])]
+        self.assertEqual(apps.pick_play_button(buttons), 1)
+        self.assertIsNone(apps.pick_play_button(buttons[:1]))
 
 
 class DiscordTests(unittest.TestCase):

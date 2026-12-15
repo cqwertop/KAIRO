@@ -220,16 +220,83 @@ def whatsapp(phone: str, message: str, confirmed: bool = False) -> str:
 
 # --------------------------------------------------------------------------- Spotify
 
+def _uia():
+    import comtypes
+    import comtypes.client
+
+    comtypes.CoInitialize()
+    comtypes.client.GetModule("UIAutomationCore.dll")
+    from comtypes.gen import UIAutomationClient as U
+
+    return U, comtypes.client.CreateObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", interface=U.IUIAutomation)
+
+
+def pick_play_button(buttons: list[tuple[str, list[str]]]) -> int | None:
+    """Index of the first Play button that belongs to the search results, not to the player bar.
+    buttons: (name, ancestor names) in screen order."""
+    for i, (name, ancestors) in enumerate(buttons):
+        if not (name == "Play" or name.startswith("Play ")):
+            continue
+        if any(a in ("Player controls", "Now playing bar") for a in ancestors):
+            continue
+        return i
+    return None
+
+
+def _spotify_play_top_result(timeout: float = 10.0) -> bool:
+    U, uia = _uia()
+    walker = uia.ControlViewWalker
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        wins = [w for w in skills._windows() if w[2].lower() == "spotify"]
+        if wins:
+            root = uia.ElementFromHandle(wins[0][0])
+            cond = uia.CreatePropertyCondition(U.UIA_ControlTypePropertyId, U.UIA_ButtonControlTypeId)
+            found = root.FindAll(U.TreeScope_Descendants, cond)
+            buttons, elements = [], []
+            for i in range(found.Length):
+                el = found.GetElement(i)
+                name = el.CurrentName or ""
+                if not name.startswith("Play"):
+                    continue
+                ancestors, parent = [], el
+                for _ in range(8):
+                    parent = walker.GetParentElement(parent)
+                    if not parent:
+                        break
+                    ancestors.append(parent.CurrentName or "")
+                buttons.append((name, ancestors))
+                elements.append(el)
+            pick = pick_play_button(buttons)
+            if pick is not None:
+                pattern = elements[pick].GetCurrentPattern(U.UIA_InvokePatternId)
+                pattern.QueryInterface(U.IUIAutomationInvokePattern).Invoke()
+                return True
+        time.sleep(0.8)
+    return False
+
+
 @beta_tool
-def spotify_search(query: str) -> str:
-    """Open the Spotify app on a search for a song, artist, album, playlist or podcast, so the user can pick
-    (it doesn't start playback by itself - use media_control to play, pause or skip).
+def spotify(query: str, play: bool = True) -> str:
+    """Play something on the Spotify app: searches for a song, artist, album, playlist or podcast and starts the
+    top result. With play=false it only shows the results. (Pause, skip and resume: use media_control.)
 
     Args:
-        query: What to search for, e.g. "lofi beats", "Taylor Swift", "Blinding Lights".
+        query: What to play, e.g. "lofi beats", "Taylor Swift", "Blinding Lights by The Weeknd".
+        play: Start the top result (default) or just show the search results.
     """
-    _launch("spotify:search:" + urllib.parse.quote(query))
-    return f"Spotify is showing results for {query}."
+    _launch("spotify:search:" + urllib.parse.quote(query.strip(), safe=""))
+    if not play or not IS_WINDOWS:
+        return f"Spotify is showing results for {query}."
+    time.sleep(1.5)
+    try:
+        started = _spotify_play_top_result()
+    except Exception as exc:  # noqa: BLE001 - accessibility not available: results are still showing
+        log.warning("Spotify play: %r", exc)
+        started = False
+    if started:
+        return f"Playing the top Spotify result for {query}."
+    return f"Spotify is showing results for {query}, but I couldn't press Play - the user can pick one."
 
 
 # --------------------------------------------------------------------------- Windows Settings
@@ -303,4 +370,4 @@ def open_in_vscode(path: str) -> str:
     return f"Opened {p.name} in VS Code."
 
 
-TOOLS = [steam, discord, whatsapp, spotify_search, open_settings, open_in_vscode]
+TOOLS = [steam, discord, whatsapp, spotify, open_settings, open_in_vscode]

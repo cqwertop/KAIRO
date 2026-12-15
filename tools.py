@@ -725,6 +725,7 @@ ALL_TOOLS = [
 import browser  # noqa: E402 - KAIRO's own browser window (Playwright)
 import skills  # noqa: E402 - email, typing, windows, clipboard, files
 import apps  # noqa: E402 - Steam, Discord, WhatsApp, Spotify, Settings, VS Code
+import solidworks  # noqa: E402 - SOLIDWORKS through its automation API
 
-ALL_TOOLS += browser.TOOLS + skills.TOOLS + apps.TOOLS
+ALL_TOOLS += browser.TOOLS + skills.TOOLS + apps.TOOLS + solidworks.TOOLS
 ALL_TOOLS = [_logged(t) for t in ALL_TOOLS]

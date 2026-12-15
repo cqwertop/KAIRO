@@ -41,13 +41,13 @@ def selftest() -> int:
 
     results = []
     for mod in ("main", "brains", "voice", "tools", "conversation", "memory", "tasks", "hud", "settings",
-                "credentials", "platform_support", "health_check", "kairo_setup", "checks", "steps", "updater", "update_ui", "dashboard", "media_watch", "browser", "skills", "apps",
+                "credentials", "platform_support", "health_check", "kairo_setup", "checks", "steps", "updater", "update_ui", "dashboard", "media_watch", "browser", "skills", "apps", "solidworks",
                 "speech_recognition", "pyaudio", "edge_tts", "anthropic", "psutil", "PIL",
                 "keyring"):
         importlib.import_module(mod)
         results.append(mod)
     if sys.platform == "win32":
-        for mod in ("comtypes", "pycaw.pycaw", "winsound"):
+        for mod in ("comtypes", "pycaw.pycaw", "winsound", "win32com.client", "pythoncom"):
             importlib.import_module(mod)
 
     import settings
@@ -55,7 +55,7 @@ def selftest() -> int:
 
     s = settings.load(Path(tempfile.mkdtemp()) / "settings.json")
     assert s["listen_mode"] == "conversation"
-    assert len(tools.ALL_TOOLS) >= 49
+    assert len(tools.ALL_TOOLS) >= 54
     import dashboard
 
     assert dashboard.PAGE.exists(), "dashboard.html is missing"

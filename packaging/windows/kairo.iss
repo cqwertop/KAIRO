@@ -8,7 +8,7 @@
 
 #define AppName "KAIRO"
 #ifndef AppVersion
-  #define AppVersion "0.10.0-beta.5"
+  #define AppVersion "0.10.0-beta.6"
 #endif
 #define AppExe "KAIRO.exe"
 #define Root "..\.."

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0-beta.6 (2026-12-16) - beta
+
+### Added
+- **Android companion app and home-screen widget.** Send typed or dictated prompts to desktop KAIRO, view status,
+  and control mute/stop. Pairing uses a one-time code over a private VPN with explicit host and client IP allowlists.
+- The Android app requires desktop KAIRO and does not yet automate other Android apps or access phone-local files.
+
 ## 0.10.0-beta.5 (2026-12-15) - beta
 
 ### Added

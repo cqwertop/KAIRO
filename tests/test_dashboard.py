@@ -40,6 +40,7 @@ class DashboardTests(unittest.TestCase):
         d = Path(self.dir.name)
         patches = [
             mock.patch.object(dashboard, "KEY_FILE", d / "key.txt"),
+            mock.patch.object(dashboard, "MOBILE_TOKENS_FILE", d / "mobile_tokens.json"),
             mock.patch.object(tools, "task_store", tasks.TaskStore(d / "tasks.json")),
             mock.patch.object(tools, "memory_store", memory.MemoryStore(d / "memory.json", embedder=None)),
             mock.patch.object(tools, "NOTES_FILE", d / "notes.txt"),
@@ -105,10 +106,61 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.request("POST", "/api/command", {"text": "x"}, host="evil.example")[0], 403)
         self.assertEqual(self.assistant.typed, [])
 
+    def test_remote_access_requires_allowlisted_host_and_client(self):
+        self.dash.settings["dashboard"] = {
+            "remote_access": True,
+            "allowed_hosts": ["100.70.0.2"],
+            "allowed_clients": ["127.0.0.1"],
+        }
+        self.assertEqual(
+            self.request("GET", "/api/state", host=f"100.70.0.2:{self.dash.port}")[0], 200
+        )
+        self.assertEqual(
+            self.request("GET", "/api/state", host=f"100.70.0.3:{self.dash.port}")[0], 403
+        )
+
     def test_changes_need_the_marker_header(self):
         """Plain cross-site form posts can't add that header."""
         self.assertEqual(self.request("POST", "/api/command", {"text": "hi"}, marker=False)[0], 401)
         self.assertEqual(self.assistant.typed, [])
+
+    def test_mobile_pairing_is_one_time_and_token_authenticates(self):
+        code = self.dash._pairing_code
+        status, result, _ = self.request("POST", "/api/pair", {"code": code}, key=False, marker=False)
+        self.assertEqual(status, 200)
+        token = result["token"]
+        self.assertEqual(self.request("GET", "/api/state", key=False)[0], 401)
+
+        conn = http.client.HTTPConnection("127.0.0.1", self.dash.port, timeout=5)
+        conn.request("GET", "/api/state", headers={
+            "Host": f"127.0.0.1:{self.dash.port}",
+            "Authorization": f"Bearer {token}",
+        })
+        response = conn.getresponse()
+        self.assertEqual(response.status, 200)
+        response.read()
+        conn.close()
+        self.assertEqual(self.request("POST", "/api/pair", {"code": code}, key=False, marker=False)[0], 401)
+
+    def test_pairing_code_is_rotatable_and_dashboard_only(self):
+        status, initial, _ = self.request("GET", "/api/pairing-code")
+        self.assertEqual(status, 200)
+        self.assertEqual(initial["code"], self.dash._pairing_code)
+        status, rotated, _ = self.request("POST", "/api/pairing-code", {})
+        self.assertEqual(status, 200)
+        self.assertNotEqual(rotated["code"], initial["code"])
+        self.assertGreater(rotated["expires_in"], 0)
+
+        paired = self.request("POST", "/api/pair", {"code": rotated["code"]}, key=False, marker=False)[1]
+        conn = http.client.HTTPConnection("127.0.0.1", self.dash.port, timeout=5)
+        conn.request("GET", "/api/pairing-code", headers={
+            "Host": f"127.0.0.1:{self.dash.port}",
+            "Authorization": f"Bearer {paired['token']}",
+        })
+        response = conn.getresponse()
+        self.assertEqual(response.status, 401)
+        response.read()
+        conn.close()
 
     def test_key_survives_restart(self):
         again = dashboard.Dashboard(self.assistant, {"dashboard": {"port": 0}}, self.activity)

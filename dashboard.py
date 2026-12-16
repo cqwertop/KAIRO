@@ -4,13 +4,15 @@
   - Tasks and homework, reminders, memories and notes: add, tick off and delete them.
   - CPU, memory, battery and disk.
 
-It is served only on this computer (127.0.0.1), so other devices on your network can't open it. It also needs
-the dashboard key that KAIRO puts in the link it opens (kept as a cookie afterwards), so other websites you
-visit can't read it or send it commands either.
-Settings: "dashboard": {"enabled": true, "port": 8765}.
+By default it listens only on this computer (127.0.0.1). The dashboard needs the key that KAIRO puts in the link
+it opens (kept as a cookie afterwards), so other websites you visit can't read it or send it commands either.
+Remote access is opt-in. Use a private VPN and list the desktop VPN IP in allowed_hosts and the phone VPN IP
+in allowed_clients, for example "dashboard": {"remote_access": true, "allowed_hosts": ["100.10.0.2"],
+"allowed_clients": ["100.10.0.3"]}.
 """
 
 import collections
+import hashlib
 import http.server
 import json
 import logging
@@ -34,6 +36,7 @@ log = logging.getLogger("kairo.dashboard")
 PAGE = paths.APP_DIR / "dashboard.html"
 LOGOS = [paths.APP_DIR / "assets" / "kairo.png", paths.APP_DIR / "packaging" / "assets" / "kairo.png"]
 KEY_FILE = DATA_DIR / "dashboard_key.txt"
+MOBILE_TOKENS_FILE = DATA_DIR / "mobile_tokens.json"
 COOKIE = "kairo_key"
 MAX_BODY = 64 * 1024
 
@@ -131,14 +134,18 @@ class Dashboard:
         self.started = time.time()
         self.port = 0
         self._server = None
+        self._pairing_code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(10))
+        self._pairing_expires = time.time() + 600
+        self._pair_lock = threading.Lock()
         psutil.cpu_percent(interval=None)  # the first reading is always 0; prime it
 
     # ------------------------------------------------------------------ server
     def start(self) -> bool:
         wanted = int(self.settings.get("dashboard", {}).get("port") or 8765)
+        host = "0.0.0.0" if self.settings.get("dashboard", {}).get("remote_access") else "127.0.0.1"
         for port in (wanted, 0):  # 0 = any free port, if the usual one is taken
             try:
-                self._server = _Server(("127.0.0.1", port), _Handler)
+                self._server = _Server((host, port), _Handler)
                 break
             except OSError as exc:
                 log.info("Dashboard port %s unavailable (%r).", port, exc)
@@ -148,7 +155,7 @@ class Dashboard:
         self._server.dashboard = self
         self.port = self._server.server_address[1]
         threading.Thread(target=self._server.serve_forever, daemon=True, name="dashboard").start()
-        log.info("Dashboard ready at http://127.0.0.1:%s/", self.port)
+        log.info("Dashboard ready on port %s.", self.port)
         return True
 
     @property
@@ -195,6 +202,42 @@ class Dashboard:
         parts = [p for p in path.split("/") if p][1:]  # drop "api"
         what = parts[0] if parts else ""
         ident = parts[1] if len(parts) > 1 else None
+
+        if what == "pair" and method == "POST":
+            with self._pair_lock:
+                supplied = str(body.get("code", ""))
+                if time.time() >= self._pairing_expires or not secrets.compare_digest(supplied, self._pairing_code):
+                    return 401, {"error": "Pairing code is invalid or expired."}
+                token = secrets.token_urlsafe(32)
+                try:
+                    try:
+                        saved = json.loads(MOBILE_TOKENS_FILE.read_text(encoding="utf-8"))
+                    except FileNotFoundError:
+                        saved = []
+                    if not isinstance(saved, list):
+                        raise ValueError("Mobile device token file must contain a list.")
+                    saved.append(hashlib.sha256(token.encode()).hexdigest())
+                    MOBILE_TOKENS_FILE.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = MOBILE_TOKENS_FILE.with_suffix(".tmp")
+                    tmp.write_text(json.dumps(saved), encoding="utf-8")
+                    tmp.replace(MOBILE_TOKENS_FILE)
+                except (OSError, ValueError) as exc:
+                    log.error("Couldn't save a paired mobile device: %r", exc)
+                    return 500, {"error": "Couldn't save the paired device."}
+                self._pairing_code = ""
+                return 200, {"token": token}
+        if what == "pairing-code":
+            if method == "POST":
+                with self._pair_lock:
+                    self._pairing_code = "".join(
+                        secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(10)
+                    )
+                    self._pairing_expires = time.time() + 600
+            if method in ("GET", "POST"):
+                return 200, {
+                    "code": self._pairing_code,
+                    "expires_in": max(0, int(self._pairing_expires - time.time())),
+                }
 
         if method == "GET":
             if what == "state":
@@ -295,7 +338,16 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def _host_ok(self) -> bool:
         """Blocks 'DNS rebinding': a website pointing its own name at 127.0.0.1 to reach this server."""
         port = self.server.server_address[1]
-        return (self.headers.get("Host") or "").lower() in (f"127.0.0.1:{port}", f"localhost:{port}")
+        allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        dashboard = self.server.dashboard.settings.get("dashboard", {})
+        if dashboard.get("remote_access"):
+            remote_host = (self.headers.get("Host") or "").lower()
+            hosts = {f"{host.lower()}:{port}" for host in dashboard.get("allowed_hosts", []) if host}
+            clients = set(dashboard.get("allowed_clients", []))
+            if remote_host in hosts and self.client_address[0] in clients:
+                return True
+        return (self.headers.get("Host") or "").lower() in allowed and \
+            self.client_address[0] in ("127.0.0.1", "::1")
 
     def _cookie_key(self) -> str:
         for part in (self.headers.get("Cookie") or "").split(";"):
@@ -304,10 +356,25 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 return value
         return ""
 
-    def _authed(self) -> bool:
+    def _mobile_token_ok(self) -> bool:
+        authorization = self.headers.get("Authorization") or ""
+        supplied = authorization[7:].strip() if authorization.startswith("Bearer ") else ""
+        if not supplied:
+            return False
+        try:
+            tokens = json.loads(MOBILE_TOKENS_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return False
+        digest = hashlib.sha256(supplied.encode()).hexdigest()
+        return any(isinstance(item, str) and secrets.compare_digest(item, digest) for item in tokens)
+
+    def _dashboard_key_ok(self) -> bool:
         key = self.server.dashboard.key
         return secrets.compare_digest(self._cookie_key(), key) or \
             secrets.compare_digest(self.headers.get("X-KAIRO-Key") or "", key)
+
+    def _authed(self) -> bool:
+        return self._dashboard_key_ok() or self._mobile_token_ok()
 
     # ------------------------------------------------------------------ responses
     def _send(self, status: int, body: bytes, ctype: str, extra: dict | None = None):
@@ -361,6 +428,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             logo = next((p for p in LOGOS if p.exists()), None)
             return self._send(200, logo.read_bytes(), "image/png") if logo else self._send(404, b"", "text/plain")
         if url.path.startswith("/api/"):
+            if url.path == "/api/pairing-code" and not self._dashboard_key_ok():
+                return self._json(401, {"error": "Only the desktop dashboard can view the pairing code."})
             if not self._authed():
                 return self._json(401, {"error": "Open the dashboard from KAIRO's menu."})
             return self._api("GET", url.path, query, {})
@@ -378,8 +447,6 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._send(HTTPStatus.FORBIDDEN, b"Wrong host.", "text/plain")
         # Every change needs the key AND a header that plain web forms can't send (stops other sites posting here).
-        if not self._authed() or self.headers.get("X-Requested-By") != "kairo-dashboard":
-            return self._json(401, {"error": "Not allowed."})
         try:
             body = json.loads(raw or b"{}")
         except ValueError:
@@ -387,6 +454,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if not url.path.startswith("/api/") or not isinstance(body, dict):
             return self._json(404, {"error": "Not found."})
+        pairing = url.path == "/api/pair"
+        if url.path == "/api/pairing-code" and not self._dashboard_key_ok():
+            return self._json(401, {"error": "Only the desktop dashboard can rotate the pairing code."})
+        if not pairing and (not self._authed() or self.headers.get("X-Requested-By") != "kairo-dashboard"):
+            return self._json(401, {"error": "Not allowed."})
         self._api(method, url.path, {}, body)
 
     def do_POST(self):

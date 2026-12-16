@@ -77,6 +77,13 @@ def feed(a, sp, lines):
 
 
 class VoiceLoopTests(unittest.TestCase):
+    def test_assistant_reply_is_available_to_mobile_activity_feed(self):
+        a, _, _ = make(log_transcripts=True)
+        with self.assertLogs("kairo", level="INFO") as logs:
+            answer = a.think("tell me something")
+        self.assertEqual(answer, "reply 1")
+        self.assertTrue(any("KAIRO: reply 1" in line for line in logs.output))
+
     def test_conversation_without_repeating_name(self):
         a, sp, brain = make(listen_chime=False)
         feed(a, sp, ["Kairo open VS Code", "actually open my robotics project"])

@@ -138,6 +138,12 @@
       <button class="btn" id="stop" title="Stop KAIRO talking">STOP</button>
     </div>
   </header>
+  <section class="card" id="phonePairing" style="margin-top:12px;padding:10px 14px;display:none">
+    <strong>Pair Android over your private VPN</strong>
+    <span id="pairCode" style="font:700 18px var(--mono);letter-spacing:.16em;margin:0 12px"></span>
+    <span id="pairExpiry" style="color:var(--dim)"></span>
+    <button class="btn" id="newPairCode" style="margin-left:auto">NEW CODE</button>
+  </section>
   <div class="error" id="lastError"></div>
 
   <div class="grid">
@@ -279,6 +285,21 @@
       lastState = s;
     } catch (e) { if (e.message !== "locked") document.body.classList.add("offline"); }
   }
+  async function refreshPairing() {
+    try {
+      const p = await api("pairing-code");
+      $("phonePairing").style.display = "flex";
+      $("pairCode").textContent = p.code || "USED";
+      $("pairExpiry").textContent = p.expires_in ? `expires in ${Math.ceil(p.expires_in / 60)} min` : "code used or expired";
+    } catch (e) {}
+  }
+  $("newPairCode").onclick = async () => {
+    try {
+      const p = await api("pairing-code", "POST");
+      $("pairCode").textContent = p.code;
+      $("pairExpiry").textContent = `expires in ${Math.ceil(p.expires_in / 60)} min`;
+    } catch (e) { flash(e.message); }
+  };
 
   // ---------------------------------------------------------------- activity
   let lastEvent = 0;
@@ -391,7 +412,7 @@
   // ---------------------------------------------------------------- loop
   const tick = () => { $("clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); };
   tick(); setInterval(tick, 10000);
-  refreshState(); refreshEvents(); refreshLists();
+  refreshState(); refreshEvents(); refreshLists(); refreshPairing();
   setInterval(() => { refreshState(); refreshEvents(); }, 1000);
   setInterval(refreshLists, 15000);
   setInterval(refreshReminders, 30000);

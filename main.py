@@ -172,7 +172,10 @@ class Assistant:
         if conv.is_silent_reply(reply):
             log.info("(Not meant for me - staying quiet.)")
             return None
-        return clean_for_speech(reply) or "Done."
+        answer = clean_for_speech(reply) or "Done."
+        if self.s["log_transcripts"]:
+            log.info("KAIRO: %s", answer)
+        return answer
 
     def handle_text(self, command: str) -> bool:
         """Text mode: one typed command. Returns False when it's time to quit."""

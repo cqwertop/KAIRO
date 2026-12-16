@@ -65,8 +65,15 @@ DEFAULTS: dict = {
         "verbosity": "concise",  # concise | detailed
     },
     "hud": True,  # small on-screen status indicator with mute / stop buttons
-    # Dashboard in your web browser (only reachable from this computer). Open it from the panel menu.
-    "dashboard": {"enabled": True, "port": 8765},
+    # Dashboard is local-only by default. Remote access should be enabled only over a private VPN.
+    # Add the exact VPN IP/hostname used by the phone to allowed_hosts.
+    "dashboard": {
+        "enabled": True,
+        "port": 8765,
+        "remote_access": False,
+        "allowed_hosts": [],
+        "allowed_clients": [],
+    },
     # KAIRO's own browser window for doing things on websites. channel: "auto" (Edge, then Chrome), "edge",
     # "chrome". It has its own profile: sign in to sites there once and KAIRO stays signed in.
     "browser": {"channel": "auto", "search_url": "https://www.google.com/search?q="},

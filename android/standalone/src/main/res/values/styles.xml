@@ -1,0 +1,9 @@
+<resources>
+    <color name="kairo_background">#050D16</color>
+    <style name="KairoTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#3EE0FF</item>
+        <item name="android:windowBackground">@color/kairo_background</item>
+        <item name="android:statusBarColor">@color/kairo_background</item>
+        <item name="android:navigationBarColor">@color/kairo_background</item>
+    </style>
+</resources>

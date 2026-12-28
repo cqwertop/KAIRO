@@ -1,0 +1,47 @@
+plugins {
+    id "com.android.application"
+}
+
+// A release build signed with your own key when these are set (see README.md), otherwise debug-signed.
+def keystorePath = System.getenv("KAIRO_KEYSTORE")
+
+android {
+    namespace "com.kairo.standalone"
+    compileSdk 35
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId "com.kairo.standalone"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "0.10.0-beta.6"
+    }
+
+    signingConfigs {
+        if (keystorePath) {
+            release {
+                storeFile file(keystorePath)
+                storePassword System.getenv("KAIRO_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("KAIRO_KEY_ALIAS")
+                keyPassword System.getenv("KAIRO_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig keystorePath ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+}
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.json:json:20240303"  // android.jar only has empty stubs of org.json in unit tests
+}

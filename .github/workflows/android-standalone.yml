@@ -29,7 +29,7 @@ jobs:
         run: |
           set -o pipefail
           bash ./gradlew --no-daemon :standalone:assembleDebug 2>&1 | tee build.log || {
-            grep -E "error:|FAILED|What went wrong|^> " build.log | head -9 | sed 's/^/::error::/'
+            grep -v "^> Task.*[a-zA-Z]$\|UP-TO-DATE" build.log | grep -E "error:|FAILED|What went wrong|^> " | head -9 | sed 's/^/::error::/'
             exit 1
           }
       - name: Allow hardware acceleration
@@ -71,7 +71,7 @@ jobs:
         run: |
           set -o pipefail
           bash ./gradlew --no-daemon :standalone:testReleaseUnitTest :standalone:lintRelease :standalone:assembleRelease 2>&1 | tee build.log || {
-            grep -E "error:|Error:|FAILED|What went wrong|^> |CoreTest|WakeTest" build.log | head -9 | sed 's/^/::error::/'
+            grep -v "^> Task.*[a-zA-Z]$\|UP-TO-DATE" build.log | grep -E "error:|Error:|FAILED|What went wrong|^> |CoreTest|WakeTest" | head -9 | sed 's/^/::error::/'
             exit 1
           }
       - name: Collect the APK

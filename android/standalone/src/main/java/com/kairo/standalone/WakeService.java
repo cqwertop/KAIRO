@@ -224,7 +224,7 @@ public class WakeService extends Service {
 
     /** Listens until the wake word is heard or the microphone is needed elsewhere. False = the microphone failed. */
     private boolean listenOnce(WakeDetector detector) throws Exception {
-        if (!micAllowed(this)) return false;
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return false;
         int size = Math.max(AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT),
                 WakeDetector.CHUNK * 2 * 8);
         AudioRecord microphone = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,

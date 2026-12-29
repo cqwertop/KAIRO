@@ -1,10 +1,13 @@
 package com.kairo.standalone;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.widget.AdapterView;
@@ -33,6 +36,8 @@ public class SettingsActivity extends Activity {
     private Button getKey, check;
     private Spinner models;
     private boolean checking;
+    private Switch wake;
+    private static final int WAKE_REQUEST = 42;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -79,6 +84,20 @@ public class SettingsActivity extends Activity {
         page.addView(toggle("Read answers aloud", "speak", true), Ui.wide(this, 4));
         page.addView(toggle("Hands-free: listen again after answering a spoken question", "hands_free", false), Ui.wide(this, 8));
 
+        heading(page, "Hey Jarvis");
+        page.addView(Ui.text(this, "Talk to KAIRO without opening it: say \"Hey Jarvis\", wait for the beep, then ask. The "
+                + "phrase is spotted on this phone, and nothing is recorded until you say it. Uses extra battery.", 14, Ui.DIM),
+                Ui.wide(this, 4));
+        wake = toggle("Listen for \"Hey Jarvis\"", WakeService.SETTING, false);
+        wake.setChecked(wake.isChecked() && WakeService.micAllowed(this));
+        wake.setOnCheckedChangeListener((view, on) -> setWake(on));
+        page.addView(wake, Ui.wide(this, 8));
+        page.addView(toggle("Answer while the phone is locked (anyone nearby can ask)", "wake_locked", true), Ui.wide(this, 8));
+        page.addView(Ui.button(this, "Let KAIRO open things", v -> openSystem(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, true)),
+                Ui.wide(this, 10));
+        page.addView(Ui.button(this, "Stop Android pausing it (battery)",
+                v -> openSystem(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS, false)), Ui.wide(this, 10));
+
         heading(page, "Your data");
         page.addView(Ui.text(this, "Memories, tasks and chats are stored only on this phone. What you say, and the "
                 + "memories KAIRO knows, are sent to the AI service you chose so it can answer.", 14, Ui.DIM));
@@ -90,6 +109,7 @@ public class SettingsActivity extends Activity {
             showProvider();
             result.setText("Key removed from this phone.");
         }), Ui.wide(this, 10));
+        page.addView(Ui.text(this, "Wake word models: openWakeWord by David Scripka, CC BY-NC-SA 4.0.", 12, Ui.DIM), Ui.wide(this, 16));
         page.addView(Ui.button(this, "Done", v -> finish()), Ui.wide(this, 24));
 
         ScrollView scroll = new ScrollView(this);
@@ -159,6 +179,51 @@ public class SettingsActivity extends Activity {
         toggle.setChecked(kairo.prefs.getBoolean(setting, normal));
         toggle.setOnCheckedChangeListener((view, on) -> kairo.prefs.edit().putBoolean(setting, on).apply());
         return toggle;
+    }
+
+    // ------------------------------------------------------------------ Hey Jarvis
+    private void setWake(boolean on) {
+        if (!on) {
+            kairo.prefs.edit().putBoolean(WakeService.SETTING, false).apply();
+            WakeService.stop(this);
+            return;
+        }
+        List<String> wanted = new ArrayList<>();
+        wanted.add(Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS);
+        requestPermissions(wanted.toArray(new String[0]), WAKE_REQUEST);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        if (request != WAKE_REQUEST) return;
+        if (!WakeService.micAllowed(this)) {
+            wake.setChecked(false);
+            new AlertDialog.Builder(this).setMessage("KAIRO needs the microphone to hear \"Hey Jarvis\".")
+                    .setPositiveButton("App settings", (dialog, which) -> openSystem(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, true))
+                    .setNegativeButton("Not now", null).show();
+            return;
+        }
+        kairo.prefs.edit().putBoolean(WakeService.SETTING, true).apply();
+        WakeService.startIfOn(this);
+        if (!Settings.canDrawOverlays(this)) {
+            new AlertDialog.Builder(this).setTitle("One more step")
+                    .setMessage("To open apps, set alarms or start a text while KAIRO is closed, Android needs you to allow "
+                            + "\"Display over other apps\" for KAIRO. Answers work without it.")
+                    .setPositiveButton("Allow", (dialog, which) -> openSystem(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, true))
+                    .setNegativeButton("Skip", null).show();
+        }
+    }
+
+    private void openSystem(String action, boolean forKairo) {
+        Intent intent = new Intent(action);
+        if (forKairo) intent.setData(Uri.fromParts("package", getPackageName(), null));
+        try {
+            startActivity(intent);
+        } catch (Exception e) {
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        }
     }
 
     private void showProvider() {

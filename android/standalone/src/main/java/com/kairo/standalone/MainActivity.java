@@ -123,19 +123,21 @@ public class MainActivity extends Activity implements Kairo.Listener {
     @Override
     protected void onResume() {
         super.onResume();
-        visible = true;
+        visible = kairo.onScreen = true;
+        WakeService.startIfOn(this);
         onBusy(kairo.isBusy());
     }
 
     @Override
     protected void onPause() {
-        visible = false;
+        visible = kairo.onScreen = false;
         super.onPause();
     }
 
     @Override
     protected void onDestroy() {
         kairo.setListener(null);
+        WakeService.setAppListening(false);
         voice.shutdown();
         super.onDestroy();
     }
@@ -169,8 +171,10 @@ public class MainActivity extends Activity implements Kairo.Listener {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
                 .putExtra(RecognizerIntent.EXTRA_PROMPT, "KAIRO is listening");
         try {
+            WakeService.setAppListening(true);
             startActivityForResult(intent, SPEECH_REQUEST);
         } catch (ActivityNotFoundException e) {
+            WakeService.setAppListening(false);
             Toast.makeText(this, "Speech recognition isn't available on this phone.", Toast.LENGTH_LONG).show();
         }
     }
@@ -178,6 +182,7 @@ public class MainActivity extends Activity implements Kairo.Listener {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SPEECH_REQUEST) WakeService.setAppListening(false);
         if (request != SPEECH_REQUEST || result != RESULT_OK || data == null) return;
         ArrayList<String> heard = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (heard == null || heard.isEmpty() || heard.get(0).trim().isEmpty()) return;
@@ -190,7 +195,7 @@ public class MainActivity extends Activity implements Kairo.Listener {
     public void onMessage(String who, String text) {
         if (messages.getChildCount() > 0 && kairo.chat().length() <= 1) messages.removeAllViews();  // the welcome text
         addBubble(who, text);
-        if ("kairo".equals(who) && voiceReady && kairo.prefs.getBoolean("speak", true)) {
+        if ("kairo".equals(who) && !kairo.isSpeakingElsewhere() && voiceReady && kairo.prefs.getBoolean("speak", true)) {
             int limit = TextToSpeech.getMaxSpeechInputLength() - 1;
             voice.speak(text.length() > limit ? text.substring(0, limit) : text, TextToSpeech.QUEUE_FLUSH, null,
                     spokenQuestion ? "listen" : "reply");

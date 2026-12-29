@@ -1,5 +1,6 @@
 package com.kairo.standalone;
 
+import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -11,6 +12,7 @@ import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.BatteryManager;
+import android.os.SystemClock;
 import android.provider.AlarmClock;
 import android.provider.CalendarContract;
 import android.provider.Settings;
@@ -30,6 +32,7 @@ import java.util.Locale;
  */
 final class PhoneTools extends CoreTools {
     private final Context context;
+    private long lastStart = -5001;
 
     PhoneTools(Context context, MemoryStore memory, TaskStore tasks) {
         super(memory, tasks);
@@ -168,9 +171,17 @@ final class PhoneTools extends CoreTools {
     }
 
     private String start(Intent intent, String done) {
+        // Android silently ignores apps that open things from the background without this permission.
+        if (!Kairo.get(context).onScreen && !Settings.canDrawOverlays(context)
+                && SystemClock.elapsedRealtime() - lastStart > 5000) {
+            return "Android blocked that because KAIRO isn't on screen. The user can allow it: KAIRO Settings, Hey Jarvis, "
+                    + "\"Let KAIRO open things\".";
+        }
         try {
             context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            return done;
+            lastStart = SystemClock.elapsedRealtime();
+            boolean locked = ((KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE)).isKeyguardLocked();
+            return locked ? done + " The phone is locked, so the user may need to unlock it to see it." : done;
         } catch (ActivityNotFoundException e) {
             return "No app on this phone can do that.";
         }

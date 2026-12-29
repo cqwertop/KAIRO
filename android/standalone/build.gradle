@@ -18,8 +18,11 @@ android {
         applicationId "com.kairo.standalone"
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName "0.10.0-beta.6"
+        versionCode 2
+        versionName "0.10.0-beta.7"
+        ndk {
+            abiFilters "arm64-v8a", "armeabi-v7a"
+        }
     }
 
     signingConfigs {
@@ -33,7 +36,18 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            useLegacyPackaging true  // compress the native libraries: a much smaller download
+        }
+    }
+
     buildTypes {
+        debug {
+            ndk {
+                abiFilters "x86_64"  // for the emulator
+            }
+        }
         release {
             minifyEnabled false
             signingConfig keystorePath ? signingConfigs.release : signingConfigs.debug
@@ -41,7 +55,11 @@ android {
     }
 }
 
+def onnxVersion = "1.22.0"
+
 dependencies {
+    implementation "com.microsoft.onnxruntime:onnxruntime-android:$onnxVersion"
+    testImplementation "com.microsoft.onnxruntime:onnxruntime:$onnxVersion"  // the same library for computers
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.json:json:20240303"  // android.jar only has empty stubs of org.json in unit tests
 }

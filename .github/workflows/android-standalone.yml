@@ -9,13 +9,45 @@ on:
     branches: [release/android-standalone]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-standalone
 
 jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build the test version
+        working-directory: android
+        run: |
+          set -o pipefail
+          bash ./gradlew --no-daemon :standalone:assembleDebug 2>&1 | tee build.log || {
+            grep -E "error:|FAILED|What went wrong|^> " build.log | head -9 | sed 's/^/::error::/'
+            exit 1
+          }
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Run it on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          script: bash android/standalone/smoke-test.sh
+
   android:
+    needs: emulator
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +71,7 @@ jobs:
         run: |
           set -o pipefail
           bash ./gradlew --no-daemon :standalone:testReleaseUnitTest :standalone:lintRelease :standalone:assembleRelease 2>&1 | tee build.log || {
-            grep -E "error:|Error:|FAILED|What went wrong|^> |CoreTest" build.log | head -9 | sed 's/^/::error::/'
+            grep -E "error:|Error:|FAILED|What went wrong|^> |CoreTest|WakeTest" build.log | head -9 | sed 's/^/::error::/'
             exit 1
           }
       - name: Collect the APK

@@ -21,6 +21,11 @@ build is signed with a throwaway debug key. To fix that, make a key once and kee
 Then add these repository secrets: `KAIRO_KEYSTORE_BASE64` (the file, base64-encoded), `KAIRO_KEYSTORE_PASSWORD`
 and `KAIRO_KEY_ALIAS`. Never commit the key.
 
+## Hey Jarvis
+
+`WakeService` listens in the background and runs `WakeDetector` on the phone. `smoke-test.sh` checks on an emulator that
+it starts and keeps running. The wake word models may only be used non-commercially; see [THIRD_PARTY.md](THIRD_PARTY.md).
+
 ## Data
 
 API keys are encrypted with the Android Keystore. Memories, tasks and chats stay in the app's private storage. What

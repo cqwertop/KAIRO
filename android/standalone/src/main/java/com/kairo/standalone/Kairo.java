@@ -11,6 +11,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 /** KAIRO itself: settings, memory, tasks, the AI and the conversation. One per process, so it outlives the screens. */
 final class Kairo {
@@ -35,6 +36,8 @@ final class Kairo {
     private volatile Brain brain;         // built when first needed, dropped when settings change
     private Listener listener;
     private boolean busy;
+    private boolean speakingElsewhere;    // "Hey Jarvis" is reading this answer out, so the screen shouldn't too
+    volatile boolean onScreen;
     private int generation;               // goes up with every new conversation
 
     static synchronized Kairo get(Context context) {
@@ -82,7 +85,8 @@ final class Kairo {
     }
 
     private String prompt() {
-        String text = "You are KAIRO, the user's personal AI assistant, running as an app on their Android phone. You are "
+        String text = "You are KAIRO, the user's personal AI assistant, running as an app on their Android phone. They may call you by "
+                + "saying \"Hey Jarvis\". You are "
                 + "witty, loyal and highly capable, in the spirit of a classic AI butler - professional, calm and "
                 + "intelligent. A little dry humour is welcome when it fits.\n\n"
                 + "What you write may be read aloud, so keep answers to one to three sentences unless the user asks for "
@@ -112,9 +116,18 @@ final class Kairo {
         return current;
     }
 
+    boolean isSpeakingElsewhere() {
+        return speakingElsewhere;
+    }
+
     /** Call from the main thread. The answer arrives through the listener. */
     void ask(String text) {
-        if (busy) return;
+        ask(text, null);
+    }
+
+    /** Also hands the answer to `speaker`, which reads it out. False = still busy with an earlier question. */
+    boolean ask(String text, Consumer<String> speaker) {
+        if (busy) return false;
         show("you", text);
         setBusy(true);
         int asked = generation;
@@ -132,10 +145,14 @@ final class Kairo {
             String from = who, answer = reply;
             main.post(() -> {
                 setBusy(false);
+                speakingElsewhere = speaker != null;
                 if (asked == generation) show(from, answer);
+                speakingElsewhere = false;
+                if (speaker != null) speaker.accept(answer);
                 KairoWidget.refresh(context);
             });
         });
+        return true;
     }
 
     void newConversation() {
